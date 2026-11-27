@@ -42,11 +42,97 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:7px 6px;b
 .note{font-size:13px;color:var(--mute);margin-top:10px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mute);margin-right:6px}.dot.on{background:#1aa34a}
 details{margin-top:12px}summary{cursor:pointer;font-weight:700}
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule);display:flex;gap:4px;padding:8px max(4vw,14px)}
+.tabs a{font:700 16px Archivo;color:var(--mute);text-decoration:none;padding:10px 16px;border-radius:8px;min-height:44px;display:inline-flex;align-items:center}
+.tabs a.on{background:var(--ink);color:var(--bg)}
+.s-wrap{max-width:640px;margin:auto;padding:16px max(4vw,14px) 40px}
+.card{background:var(--panel);border-radius:14px;padding:18px;margin-top:14px}
+.card h3{margin:0 0 6px;font:800 22px/1.2 Archivo;font-stretch:110%}
+.card p{margin:6px 0}
+.act{border:3px solid var(--mute)}.act.go{border-color:#1aa34a}.act.wait{border-color:#d99a00}.act.stop{border-color:var(--red)}
+.act .badge{display:inline-block;font:800 13px Archivo;padding:3px 10px;border-radius:99px;color:#fff;background:var(--mute);margin-bottom:8px}
+.act.go .badge{background:#1aa34a}.act.wait .badge{background:#b07d00}.act.stop .badge{background:var(--red)}
+.buys{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
+.buy{border-radius:10px;padding:12px;background:var(--bg)}.buy .l{font-size:14px;font-weight:700}.buy .v{font:800 30px/1.1 Archivo;font-stretch:112%}.buy .m{font-size:13px;color:var(--mute)}
+.buy.skip .v{font-size:20px;color:var(--mute)}
+.meter{display:flex;height:34px;border-radius:8px;overflow:hidden;font:700 14px Archivo;margin-top:8px}
+.meter div{display:flex;align-items:center;padding:0 10px;color:#fff;white-space:nowrap;transition:width .6s}
+.phase{display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:10px;position:relative}
+.phase i{display:block}.phase b{position:absolute;top:-4px;width:4px;height:18px;background:var(--ink);border-radius:2px}
+.plbl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
+.rules{padding-left:20px;margin:6px 0}.rules li{margin:6px 0}
+dl{margin:0}dt{font-weight:700;margin-top:8px}dd{margin:0;color:var(--mute)}
+@media(prefers-reduced-motion:reduce){.meter div{transition:none}}
 @media(max-width:760px){.top{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:minmax(0,1fr)}.fig{min-height:260px}}
 @media(max-width:600px){table{font-size:13px}}
 </style>
 </head>
 <body>
+<nav class="tabs"><a href="#simple" id="tabS">Simple</a><a href="#full" id="tabP">Full tool</a></nav>
+<div id="simpleView" class="s-wrap">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+    <h1 style="font-size:28px">This window</h1><div class="sub num" id="s_win"></div>
+  </div>
+  <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:6px"><span class="num" style="font:800 44px/1 Archivo;font-stretch:115%" id="s_clock">—</span><span class="sub" id="s_phaseTxt"></span></div>
+  <div class="phase" id="s_phase"><i style="width:6.67%;background:#b07d00"></i><i style="width:80%;background:#1aa34a"></i><i style="width:13.33%;background:var(--red)"></i><b id="s_mark" style="left:0"></b></div>
+  <div class="plbl"><span>Get ready</span><span>Trading time</span><span>Hands off</span></div>
+
+  <div class="card act" id="s_act"><span class="badge" id="s_badge">Loading</span><h3 id="s_head">Connecting to live prices…</h3><p id="s_body" class="sub"></p><div id="s_buys"></div></div>
+
+  <div class="card">
+    <h3>Where Bitcoin is now</h3>
+    <p style="font-size:18px" id="s_where">—</p>
+    <p class="sub" id="s_swing"></p>
+    <div class="meter" id="s_meter"><div style="width:50%;background:var(--yes)">UP 50%</div><div style="width:50%;background:var(--red)">DOWN 50%</div></div>
+    <p class="sub" style="margin-top:6px">The app's estimate of the chance BTC finishes above (UP = YES) or below (DOWN = NO) the target.</p>
+  </div>
+
+  <div class="card">
+    <h3>Step 1: Match Kalshi's target</h3>
+    <p class="sub">Open this window's BTC market on Kalshi, find the target price, and type it here. Everything above is measured against it.</p>
+    <label for="tgtIn2">Kalshi target ($)</label><input id="tgtIn2" type="number" step="0.01" inputmode="decimal" placeholder="e.g. 95056.53">
+  </div>
+
+  <div class="card">
+    <h3>Step 2: How many contracts?</h3>
+    <p>Start with <b>1 to 5 contracts</b> while you learn. Each contract pays $1 if you're right and $0 if you're wrong.</p>
+    <p class="sub" id="s_size"></p>
+  </div>
+
+  <div class="card">
+    <h3>Step 3: Write it down</h3>
+    <p class="sub">After a buy goes through on Kalshi, log it here. The app checks the result after the window ends, so you can see whether you're improving.</p>
+    <div class="inputs" style="margin-top:8px"><div><label for="s_price">Price you paid (¢)</label><input id="s_price" type="number" min="1" max="99" inputmode="numeric"></div><div><label for="s_qty">Contracts</label><input id="s_qty" type="number" min="1" value="1" inputmode="numeric"></div></div>
+    <div class="row"><button id="s_logY">I bought YES</button><button id="s_logN" class="no">I bought NO</button></div>
+    <p class="sub" id="s_msg"></p>
+    <p style="margin-top:10px" id="s_results"></p>
+  </div>
+
+  <div class="card">
+    <h3>Golden rules</h3>
+    <ol class="rules">
+      <li><b>Never pay more than the "max" price.</b> If Kalshi is higher, skip the window. Another one starts in 15 minutes.</li>
+      <li><b>Use limit orders.</b> Set your price on Kalshi and let the order fill. Don't chase a moving price.</li>
+      <li><b>Don't start new trades in the last 2 minutes.</b> Prices jump too fast to trust.</li>
+      <li><b>Hold until the end.</b> Selling early pays the fee a second time.</li>
+      <li><b>Expect to lose often.</b> Even a good 75% trade loses 1 time in 4. Judge yourself by following the rules, not by single results.</li>
+      <li><b>Keep bets small.</b> Never put more than a few percent of your money on one window, and stop for the day if you're chasing losses.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h3>Words to know</h3>
+    <dl>
+      <dt>Target</dt><dd>BTC's average price in the minute before the window opened. YES wins if the final minute's average is at or above it.</dd>
+      <dt>YES / NO</dt><dd>YES = BTC finishes at or above the target. NO = it finishes below. A winning contract pays $1.</dd>
+      <dt>Price (¢)</dt><dd>What one contract costs. Paying 60¢ means you win 40¢ or lose 60¢.</dd>
+      <dt>Limit order</dt><dd>"Buy only at this price or lower." It waits until a seller agrees to your price.</dd>
+      <dt>Max price</dt><dd>The most this app says a contract is worth paying, with Kalshi's fee and a safety margin already included.</dd>
+    </dl>
+  </div>
+  <p class="note">Learning aid only, not financial advice. Prices come from Coinbase, while Kalshi settles on the CF Benchmarks index, so very close finishes can differ.</p>
+</div>
+<div id="proView">
 <div class="band">
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:end">
     <div><h1>BTC 15-minute window</h1><div class="sub"><span id="conn" class="dot"></span><span id="connTxt">Connecting to Coinbase…</span></div></div>
@@ -109,6 +195,7 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:700}
   <div class="sub" style="margin-top:6px">Bar: actual share of windows · black tick: share expected from a pure random walk</div>
   <div class="scroll" style="margin-top:14px"><table><thead><tr><th>Window</th><th>Target</th><th>Final avg</th><th>Distance</th><th>σ</th><th>Result</th></tr></thead><tbody id="hBody"></tbody></table></div>
   <p class="note">Earlier windows come from Coinbase 1-minute candles (approximate). Windows recorded while this page was open use second-by-second prices and are marked "live". Kalshi's index may differ slightly.</p>
+</div>
 </div>
 
 <script>
@@ -262,13 +349,46 @@ function renderHist(){
   $('hBody').innerHTML=rows.slice(0,24).map(r=>`<tr><td class="num">${tStr(r.ws)}${r.live?' <span class="sub">live</span>':''}</td><td class="num">${fmt$(r.K)}</td><td class="num">${fmt$(r.F)}</td><td class="num">${(r.d>=0?'+':'−')+fmt$(Math.abs(r.d))}</td><td class="num">${(r.z>=0?'+':'−')+Math.abs(r.z).toFixed(2)}</td><td class="${r.d>=0?'yes':'nocol'}">${r.d>=0?'Up':'Down'}</td></tr>`).join('');
 }
 
+const m0=()=>model(now());
+// ---- simple view
+const SIMPLE_EDGE=5;
+function feeTaker(P){return 0.07*P*(1-P)}
+function maxBuyT(p,edge){let b=null;for(let c=1;c<=99;c++){const P=c/100;if(p-P-feeTaker(P)>=edge/100)b=c}return b}
+function renderSimple(){
+  const t=now(),ws=winStart(t),we=ws+W,el=t-ws,left=Math.max(0,we-t),m=model(t);
+  $('s_win').textContent=tStr(ws)+' – '+tStr(we);
+  $('s_clock').textContent=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0')+' left';
+  $('s_mark').style.left='calc('+(el/W*100).toFixed(2)+'% - 2px)';
+  const phase=el<60?'ready':left<120?'off':'trade';
+  $('s_phaseTxt').textContent=phase==='ready'?'Get ready':phase==='off'?'Hands off':'Trading time';
+  const act=$('s_act'),set=(cls,badge,head,body,buys)=>{act.className='card act '+cls;$('s_badge').textContent=badge;$('s_head').textContent=head;$('s_body').textContent=body;$('s_buys').innerHTML=buys||''};
+  if(!m){set('','Loading','Connecting to live prices…','This takes a few seconds.');return}
+  const d=m.S-m.K,pu=m.p;
+  $('s_where').textContent='BTC is '+fmt$(m.S)+', which is '+fmt$(Math.abs(d))+(d>=0?' above':' below')+' the target ('+fmt$(m.K)+'). If the window ended now, '+(d>=0?'YES':'NO')+' would win.';
+  $('s_swing').textContent='In the time left, BTC usually moves about ±'+fmt$(m.sd).replace('.00','')+'. '+(Math.abs(d)<m.sd*0.5?'That is much bigger than the current gap, so this is still close to a coin flip.':Math.abs(d)<m.sd*1.2?'So the side that is ahead has an advantage, but it is far from locked in.':'So the side that is ahead is a strong favorite, though not a sure thing.');
+  const up=Math.round(pu*100);$('s_meter').innerHTML=`<div style="width:${Math.max(up,12)}%;background:var(--yes)">UP ${up}%</div><div style="width:${Math.max(100-up,12)}%;background:var(--red)">DOWN ${100-up}%</div>`;
+  const bank=+$('bank').value||0;
+  $('s_size').textContent=bank?'With your $'+bank+' bankroll (set in Full tool), 5 contracts at 50¢ risks $2.50, about '+(250/bank).toFixed(1)+'% of it.':'';
+  if(phase==='ready'){set('wait','Wait','Get ready, the window just opened','Copy Kalshi\'s target into Step 1 below. Buy prices appear when trading time starts in '+Math.ceil(60-el)+' s.');return}
+  if(phase==='off'){set('stop','Stop','Don\'t start new trades','Under 2 minutes left, so prices swing too fast to trust. Cancel any unfilled orders and let filled trades settle. The next window starts in '+Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0')+'.');return}
+  const bY=maxBuyT(pu,SIMPLE_EDGE),bN=maxBuyT(1-pu,SIMPLE_EDGE);
+  const tile=(side,lbl,b,cls)=>b&&b>=3?`<div class="buy"><div class="l ${cls}">${lbl}</div><div class="v num">${Math.max(1,b-2)}¢</div><div class="m">limit price · max ${b}¢</div></div>`:`<div class="buy skip"><div class="l ${cls}">${lbl}</div><div class="v">Skip</div><div class="m">no price is worth it</div></div>`;
+  const buys='<div class="buys">'+tile('YES','Buy YES (Up)',bY,'yes')+tile('NO','Buy NO (Down)',bN,'nocol')+'</div>';
+  const fav=pu>=0.5?'YES':'NO',fp=Math.round(Math.max(pu,1-pu)*100);
+  set('go','Trade window','Your buy prices right now',
+    (fp>=65?fav+' is favored ('+fp+'%), but only buy it at or below the max. ':'Close to a coin flip right now. ')+'Set a limit order on Kalshi at the limit price. If Kalshi is asking more than the max, skip this window. These prices include the fee and a safety margin, and they change as BTC moves, so re-check before you buy.',buys);
+}
+function setTab(){const s=location.hash!=='#full';$('simpleView').style.display=s?'':'none';$('proView').style.display=s?'none':'';$('tabS').className=s?'on':'';$('tabP').className=s?'':'on';if(!s)render()}
+addEventListener('hashchange',setTab);
+
 // ---- journal
-function logTrade(side){
-  const m=model(now());const ask=+$(side==='YES'?'yesAsk':'noAsk').value;const q=+$('qty').value;
-  if(!m||!ask||!q){$('msg').textContent='Need live data, an ask price and a contract count.';return}
+function logTrade(side,ask,q,msgEl){
+  msgEl=msgEl||'msg';if(ask==null){ask=+$(side==='YES'?'yesAsk':'noAsk').value;q=+$('qty').value}
+  if(!m0()||!ask||ask<1||ask>99||!q){$(msgEl).textContent='Need live data, a price between 1 and 99¢, and a contract count.';return}
+  const m=m0();
   const p=side==='YES'?m.p:1-m.p;const P=ask/100;
   journal.unshift({id:Date.now(),ws:m.ws,side,price:ask,qty:q,p,K:m.K,fee:feeTotal(P,q),edge:(p-P-feePer(P))*100,res:null,auto:true});
-  store.set('btc15_journal',journal);$('msg').textContent='Logged '+side+' @ '+ask+'¢';renderJournal();
+  store.set('btc15_journal',journal);$(msgEl).textContent='Logged '+side+' @ '+ask+'¢. The result appears after the window ends.';renderJournal();
 }
 function settle(){
   const t=now();let ch=false;
@@ -282,6 +402,7 @@ function renderJournal(){
   const done=journal.filter(j=>j.res==='W'||j.res==='L');const tot=done.reduce((a,j)=>a+pnl(j),0);const w=done.filter(j=>j.res==='W').length;
   const fees=journal.reduce((a,j)=>a+j.fee,0);const avgE=done.length?done.reduce((a,j)=>a+j.edge,0)/done.length:0;
   const st=[['Net P&L',(tot>=0?'+':'−')+fmt$(Math.abs(tot))],['Win rate',done.length?Math.round(w/done.length*100)+'% of '+done.length:'—'],['Fees paid',fmt$(fees)],['Avg edge at entry',done.length?fmtC(avgE):'—']];
+  $('s_results').innerHTML=done.length?'<b>Your results so far:</b> '+done.length+' trades, '+Math.round(w/done.length*100)+'% won, net '+(tot>=0?'+':'−')+fmt$(Math.abs(tot))+'. See the Full tool tab for details.':'';
   $('jStats').innerHTML=st.map(s=>`<div class="stat"><div class="l">${s[0]}</div><div class="v num">${s[1]}</div></div>`).join('');
   $('jBody').innerHTML=journal.length?journal.slice(0,100).map(j=>`<tr><td class="num">${tStr(j.ws)}</td><td class="${j.side==='YES'?'yes':'nocol'}">${j.side}</td><td class="num">${+j.price}¢</td><td class="num">${+j.qty}</td><td class="num">${Math.round(j.p*100)}%</td><td class="num">${fmtC(j.edge)}</td><td>${j.res==null?'open':j.res==='W'?'Won':j.res==='L'?'Lost':'Unknown'}</td><td class="num">${j.res==='W'||j.res==='L'?fmt$(pnl(j)):'—'}</td><td><button class="ghost" style="min-height:34px;padding:0 10px;font-size:13px" data-flip="${+j.id}">flip</button></td></tr>`).join(''):'<tr><td colspan="9" class="sub">No trades logged yet. Enter the Kalshi asks above and tap Log after you place a trade.</td></tr>';
   const b=[[0,.4],[.4,.5],[.5,.6],[.6,.7],[.7,.8],[.8,1.01]];
@@ -289,10 +410,11 @@ function renderJournal(){
 }
 $('jBody').addEventListener('click',e=>{const id=e.target.dataset.flip;if(!id)return;const j=journal.find(j=>j.id==id);if(!j)return;j.res=j.res==='W'?'L':'W';store.set('btc15_journal',journal);renderJournal()});
 $('logYes').addEventListener('click',()=>logTrade('YES'));$('logNo').addEventListener('click',()=>logTrade('NO'));
+$('s_logY').addEventListener('click',()=>logTrade('YES',+$('s_price').value,+$('s_qty').value,'s_msg'));$('s_logN').addEventListener('click',()=>logTrade('NO',+$('s_price').value,+$('s_qty').value,'s_msg'));
 $('clearBtn').addEventListener('click',()=>{if($('clearBtn').dataset.c){journal=[];store.set('btc15_journal',journal);renderJournal();$('clearBtn').textContent='Clear journal';delete $('clearBtn').dataset.c;$('msg').textContent='Journal cleared'}else{$('clearBtn').dataset.c=1;$('clearBtn').textContent='Tap again to confirm'}});
 $('exportBtn').addEventListener('click',async()=>{const csv='window_start,side,price_c,qty,model_p,edge_c,fee,result,pnl\n'+journal.map(j=>[new Date(j.ws*1000).toISOString(),j.side,j.price,j.qty,j.p.toFixed(3),j.edge.toFixed(2),j.fee,j.res??'open',pnl(j).toFixed(2)].join(',')).join('\n');try{await navigator.clipboard.writeText(csv);$('msg').textContent='CSV copied'}catch(e){$('msg').textContent='Copy blocked by browser'}});
 for(const id of ['yesAsk','noAsk']){$(id).addEventListener('input',render)}
-$('tgtIn').addEventListener('input',()=>{const ws=winStart(now());const v=parseFloat($('tgtIn').value);if(v>0)overrides[ws]=v;else delete overrides[ws];for(const k in overrides)if(+k<ws-86400)delete overrides[k];store.set('btc15_tgt',overrides);render()});
+for(const id of ['tgtIn','tgtIn2'])$(id).addEventListener('input',()=>{const ws=winStart(now());const v=parseFloat($(id).value);$(id==='tgtIn'?'tgtIn2':'tgtIn').value=$(id).value;if(v>0)overrides[ws]=v;else delete overrides[ws];for(const k in overrides)if(+k<ws-86400)delete overrides[k];store.set('btc15_tgt',overrides);render()});
 let shownWin=winStart(now());
 
 // ---- data
@@ -308,9 +430,9 @@ function connect(){try{ws=new WebSocket('wss://ws-feed.exchange.coinbase.com')}c
   ws.onclose=()=>{wsOK=false;setTimeout(connect,3000)};ws.onerror=()=>{try{ws.close()}catch(e){}}}
 async function poll(){if(wsOK&&Date.now()-lastAt<5000)return;try{const r=await fetch(API+'/ticker');const d=await r.json();if(d.price)addTick(+d.price,now())}catch(e){}}
 // keep a sample every second even when no trades print
-setInterval(()=>{if(last)addTick(last,now());const w=winStart(now());if(w!==shownWin){shownWin=w;setTimeout(()=>{buildHist();renderHist()},8000);$('tgtIn').value='';$('yesAsk').value='';$('noAsk').value=''}settle();render()},1000);
+setInterval(()=>{if(last)addTick(last,now());const w=winStart(now());if(w!==shownWin){shownWin=w;$('tgtIn2').value='';setTimeout(()=>{buildHist();renderHist()},8000);$('tgtIn').value='';$('yesAsk').value='';$('noAsk').value=''}settle();render();renderSimple()},1000);
 setInterval(poll,2000);setInterval(loadCandles,60000);
-loadCandles().then(loadHistory);connect();renderJournal();renderHist();render();
+setTab();loadCandles().then(loadHistory);connect();renderJournal();renderHist();render();
 }
 </script>
 </body>
