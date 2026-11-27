@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC 15-Min Edge</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a trading-desk instrument — terse, numeric, calm under pressure
+   IDEA: a Swiss departure board for the current 15-minute window
+   PICTURE: live price line vs. the target, with a ±1σ cone to the close
+   COLOUR and TYPE: white/black, signal red for target, green-free: yes=ink, no=red; Archivo wide numerals
+   LAYOUT: clock + verdict on top, chart, then odds calculator, then journal */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--rule:light-dark(#e3e3e3,#2a2a2a);--red:#e4002b;--yes:light-dark(#0a58ca,#5aa2ff);--panel:light-dark(#f6f6f6,#171717)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,40px) max(4vw,14px);max-width:1240px;margin:auto}
+h1{font:800 clamp(26px,4vw,40px)/1.05 Archivo;font-stretch:112%;margin:0}
+h2{font:700 20px/1.2 Archivo;font-stretch:112%;margin:0 0 12px;border-top:4px solid var(--ink);padding-top:10px}
+.sub{color:var(--mute);font-size:14px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.top{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:16px}
+.stat .l{font-size:13px;color:var(--mute)}.stat .v{font:800 clamp(22px,3.4vw,34px)/1.1 Archivo;font-stretch:112%}
+.verdict{margin-top:16px;padding:16px;border-radius:10px;background:var(--panel);display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline}
+.verdict .big{font:800 clamp(28px,5vw,48px)/1 Archivo;font-stretch:115%}
+.fig{position:relative;min-height:320px;margin-top:16px}.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{font-size:13px;color:var(--mute);display:block}
+input,select{font:16px Archivo;width:100%;padding:10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+button{font:700 16px Archivo;min-height:44px;padding:0 16px;border-radius:8px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}button.no{border-color:var(--red);background:var(--red);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--yes);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:7px 6px;border-bottom:1px solid var(--rule);text-align:right}th{color:var(--mute);font-weight:500}td:first-child,th:first-child{text-align:left}
+.scroll{overflow-x:auto}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:13px;font-weight:700}
+.yes{color:var(--yes)}.nocol{color:var(--red)}
+.calc td{text-align:right}.calc td:first-child{text-align:left;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mute);margin-right:6px}.dot.on{background:#1aa34a}
+details{margin-top:12px}summary{cursor:pointer;font-weight:700}
+@media(max-width:760px){.top{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:minmax(0,1fr)}.fig{min-height:260px}}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+<div class="band">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:end">
+    <div><h1>BTC 15-minute window</h1><div class="sub"><span id="conn" class="dot"></span><span id="connTxt">Connecting to Coinbase…</span></div></div>
+    <div class="sub num" id="winLbl"></div>
+  </div>
+  <div class="top">
+    <div class="stat"><div class="l">BTC (Coinbase)</div><div class="v num" id="sPrice">—</div></div>
+    <div class="stat"><div class="l">Target <span id="tgtSrc"></span></div><div class="v num" id="sTarget">—</div></div>
+    <div class="stat"><div class="l">Time left</div><div class="v num" id="sClock">—</div></div>
+    <div class="stat"><div class="l">Model P(Up)</div><div class="v num" id="sProb">—</div></div>
+  </div>
+  <div class="verdict" id="verdict"><span class="big" id="vBig">Waiting for data</span><span id="vSub" class="sub"></span></div>
+  <div class="fig"><canvas id="cv"></canvas></div>
+  <div class="sub" id="chartNote">Line: live price · red dashed: target · shaded: ±1σ and ±2σ range to close · grey: window start</div>
+</div>
+
+<div class="band grid2">
+  <section>
+    <h2>Kalshi prices → edge</h2>
+    <div class="inputs">
+      <div><label for="yesAsk">YES ask (¢)</label><input id="yesAsk" type="number" min="1" max="99" inputmode="numeric" placeholder="e.g. 54"></div>
+      <div><label for="noAsk">NO ask (¢)</label><input id="noAsk" type="number" min="1" max="99" inputmode="numeric" placeholder="e.g. 48"></div>
+      <div><label for="qty">Contracts</label><input id="qty" type="number" min="1" value="10" inputmode="numeric"></div>
+      <div><label for="bank">Bankroll ($)</label><input id="bank" type="number" min="0" value="200" inputmode="decimal"></div>
+      <div><label for="minEdge">Min edge to trade (¢)</label><input id="minEdge" type="number" min="0" step="0.5" value="3" inputmode="decimal"></div>
+      <div><label for="feeMode">Order type</label><select id="feeMode"><option value="0.07">Taker (market) 7%</option><option value="0.0175">Maker (resting limit) 1.75%</option></select></div>
+      <div><label for="tgtIn">Target override ($)</label><input id="tgtIn" type="number" step="0.01" inputmode="decimal" placeholder="paste Kalshi target"></div>
+      <div><label for="look">Volatility lookback</label><select id="look"><option value="30">30 min</option><option value="60" selected>60 min</option><option value="120">2 hours</option><option value="240">4 hours</option></select></div>
+    </div>
+    <table class="calc" style="margin-top:14px"><tbody id="calcBody"></tbody></table>
+    <div class="row"><button id="logYes">Log YES trade</button><button id="logNo" class="no">Log NO trade</button></div>
+    <p class="note">Paste the target Kalshi shows for this window. The app's own estimate comes from Coinbase. Kalshi settles on the CF Benchmarks BRTI, a multi-exchange index, so small differences are normal.</p>
+  </section>
+  <section>
+    <h2>Market read</h2>
+    <table class="calc"><tbody id="readBody"></tbody></table>
+    <details><summary>How the model works</summary>
+      <p class="note">YES wins if the 60-second average price before the close is at or above the 60-second average before the open (the target). The model treats price as a random walk with no drift. Volatility comes from recent 1-minute returns. Averaging over the last minute shrinks that minute's variance to one-third, and in the final minute the seconds already recorded are locked in. Momentum figures are shown for context only. At 15 minutes, short-term direction is close to unpredictable, so the model ignores it on purpose.</p>
+      <p class="note">Edge = model probability − price − fee. The fee is 0.07 × P × (1−P) per contract for takers, rounded up per order, and a quarter of that for makers. Sizing uses ¼-Kelly.</p>
+    </details>
+  </section>
+</div>
+
+<div class="band">
+  <h2>Trade journal</h2>
+  <div class="top" id="jStats"></div>
+  <div class="scroll" style="margin-top:14px"><table><thead><tr><th>Window</th><th>Side</th><th>Price</th><th>Qty</th><th>Model p</th><th>Edge</th><th>Result</th><th>P&amp;L</th><th></th></tr></thead><tbody id="jBody"></tbody></table></div>
+  <h2 style="margin-top:24px">Calibration</h2>
+  <p class="sub">When the model gave your side a given chance, how often did it actually win? Over many trades the two columns should match. If they don't, trust the model less.</p>
+  <div class="scroll"><table><thead><tr><th>Model said</th><th>Trades</th><th>Won</th><th>Actual</th></tr></thead><tbody id="calBody"></tbody></table></div>
+  <div class="row"><button class="ghost" id="exportBtn">Copy journal as CSV</button><button class="ghost" id="clearBtn">Clear journal</button><span id="msg" class="sub" style="align-self:center"></span></div>
+  <p class="note">Results settle automatically from Coinbase prices, which is an approximation. If one disagrees with Kalshi, tap "flip". Nothing here is financial advice. These markets are close to coin flips, and fees take about 1.75¢ per contract at 50¢.</p>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const W=900; // 15-min window, seconds
+let ticks=[];        // {t:sec,p} one per second
+let candles=[];      // {t,o,h,l,c} 1-min, ascending
+let last=null, lastAt=0, wsOK=false, sigma=null;
+let journal=store.get('btc15_journal',[]);
+let overrides=store.get('btc15_tgt',{});
+for(const id of ['qty','bank','minEdge','feeMode','look']){const v=store.get('btc15_'+id,null);if(v!==null)$(id).value=v;$(id).addEventListener('change',()=>{store.set('btc15_'+id,$(id).value);if(id==='look')calcSigma();render()})}
+
+const now=()=>Date.now()/1000;
+const winStart=t=>Math.floor(t/W)*W;
+const fmt$=v=>v==null||!isFinite(v)?'—':(v<0?'−$':'$')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmtC=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(1)+'¢';
+const tStr=s=>new Date(s*1000).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+function erf(x){const s=Math.sign(x);x=Math.abs(x);const t=1/(1+0.3275911*x);const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return s*y}
+const Phi=z=>0.5*(1+erf(z/Math.SQRT2));
+const feeRate=()=>+$('feeMode').value;
+const feePer=P=>feeRate()*P*(1-P);
+const feeTotal=(P,C)=>Math.ceil(feeRate()*C*P*(1-P)*100-1e-9)/100;
+
+function addTick(p,t){t=Math.floor(t);last=p;lastAt=Date.now();const L=ticks[ticks.length-1];if(L&&L.t===t)L.p=p;else{
+  if(L&&t-L.t>1&&t-L.t<30){for(let s=L.t+1;s<t;s++)ticks.push({t:s,p:L.p})}ticks.push({t,p})}
+  if(ticks.length>7200)ticks.splice(0,ticks.length-7200)}
+function avgRange(a,b){let s=0,n=0;for(const k of ticks){if(k.t>=a&&k.t<b){s+=k.p;n++}}return n?{avg:s/n,n}:null}
+function candleAvg(t){const c=candles.find(c=>c.t===t);return c?(c.o+c.h+c.l+c.c)/4:null}
+
+function targetFor(ws){
+  if(overrides[ws])return{v:+overrides[ws],src:'(yours)'};
+  const a=avgRange(ws-60,ws);if(a&&a.n>=45)return{v:a.avg,src:'(est.)'};
+  const c=candleAvg(ws-60);if(c)return{v:c,src:'(est.)'};
+  return{v:null,src:''};
+}
+function calcSigma(){
+  const n=+$('look').value;const cs=candles.slice(-n-1);if(cs.length<10){sigma=null;return}
+  const r=[];for(let i=1;i<cs.length;i++)r.push(Math.log(cs[i].c/cs[i-1].c));
+  const m=r.reduce((a,b)=>a+b,0)/r.length;const v=r.reduce((a,b)=>a+(b-m)**2,0)/(r.length-1);
+  sigma=Math.sqrt(v/60); // per-second log vol
+}
+// probability final 60s avg >= K
+function model(t){
+  const ws=winStart(t),we=ws+W,tau=we-t,K=targetFor(ws).v,S=last;
+  if(!S||!K||!sigma)return null;
+  let mean,sd;
+  if(tau>60){mean=S;sd=S*sigma*Math.sqrt((tau-60)+20)}
+  else{const k=60-tau;const a=avgRange(we-60,t);const A=a?a.avg:S;const r=tau;mean=(k*A+r*S)/60;sd=(r/60)*S*sigma*Math.sqrt(r/3)}
+  const p=sd<1e-9?(mean>=K?1:0):Phi((mean-K)/sd);
+  return{p,mean,sd,K,S,tau,ws,we,sd15:S*sigma*Math.sqrt(W)};
+}
+function sideCalc(p,ask){if(!ask||ask<1||ask>99)return null;const P=ask/100;const f=feePer(P);const ev=p-P-f;const c=P+f;const k=Math.max(0,(p-c)/(1-c));const bank=+$('bank').value||0;const n=Math.floor(0.25*k*bank/c);return{ev:ev*100,fee:f*100,kelly:k,n}}
+function maxBuy(p,edge){let best=null;for(let c=1;c<=99;c++){const P=c/100;if(p-P-feePer(P)>=edge/100)best=c}return best}
+
+function render(){
+  const t=now(),m=model(t),ws=winStart(t),we=ws+W;
+  $('winLbl').textContent='Window '+tStr(ws)+'–'+tStr(we);
+  $('sPrice').textContent=fmt$(last);
+  const tg=targetFor(ws);$('sTarget').textContent=fmt$(tg.v);$('tgtSrc').textContent=tg.src;
+  const left=Math.max(0,we-t);$('sClock').textContent=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');
+  const stale=Date.now()-lastAt>15000;
+  $('conn').className='dot'+(last&&!stale?' on':'');$('connTxt').textContent=!last?'Connecting to Coinbase…':stale?'Price feed stalled, retrying…':(wsOK?'Live via Coinbase WebSocket':'Live via Coinbase polling');
+  if(!m){$('sProb').textContent='—';$('vBig').textContent='Waiting for data';$('vSub').textContent='Loading price history and volatility';drawChart(null);return}
+  $('sProb').textContent=(m.p*100).toFixed(0)+'%';
+  const ya=+$('yesAsk').value,na=+$('noAsk').value,edge=+$('minEdge').value||0;
+  const Y=sideCalc(m.p,ya),N=sideCalc(1-m.p,na);
+  const bY=maxBuy(m.p,edge),bN=maxBuy(1-m.p,edge);
+  let big,sub,cls='';
+  if(!Y&&!N){big='Fair: YES '+Math.round(m.p*100)+'¢ / NO '+Math.round((1-m.p)*100)+'¢';sub='Enter Kalshi asks to check for edge. Buy YES ≤ '+(bY??'—')+'¢, NO ≤ '+(bN??'—')+'¢ for a '+edge+'¢ edge.'}
+  else{const best=[Y&&['YES',Y],N&&['NO',N]].filter(Boolean).sort((a,b)=>b[1].ev-a[1].ev)[0];
+    if(best[1].ev>=edge){big=best[0]+' '+fmtC(best[1].ev)+' edge';cls=best[0]==='YES'?'yes':'nocol';sub='¼-Kelly size: '+best[1].n+' contracts. Edge is a model estimate, not a guarantee.'}
+    else{big='Pass';sub='Best side '+best[0]+' '+fmtC(best[1].ev)+', below your '+edge+'¢ threshold. Buy YES ≤ '+(bY??'—')+'¢, NO ≤ '+(bN??'—')+'¢.'}}
+  if(m.tau<20)sub+=' Under 20 s left: fills and settlement are very hard to call.';
+  $('vBig').textContent=big;$('vBig').className='big '+cls;$('vSub').textContent=sub;
+  const q=+$('qty').value||0;
+  const rows=[['Fair YES / NO',Math.round(m.p*100)+'¢ / '+Math.round((1-m.p)*100)+'¢'],
+    ['YES: fee / edge per contract',Y?Y.fee.toFixed(2)+'¢ / '+fmtC(Y.ev):'—'],
+    ['NO: fee / edge per contract',N?N.fee.toFixed(2)+'¢ / '+fmtC(N.ev):'—'],
+    ['Order fee for '+q+' (YES / NO)',(ya?fmt$(feeTotal(ya/100,q)):'—')+' / '+(na?fmt$(feeTotal(na/100,q)):'—')],
+    ['Expected P&L for '+q+' (YES / NO)',(Y?fmt$(Y.ev*q/100):'—')+' / '+(N?fmt$(N.ev*q/100):'—')],
+    ['Book overround',ya&&na?(ya+na-100)+'¢':'—']];
+  $('calcBody').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td class="num">${r[1]}</td></tr>`).join('');
+  const ch=s=>{const a=ticks.find(k=>k.t>=t-s);return a?last-a.p:null};
+  const d=last-m.K,z=d/m.sd15;
+  const read=[['Distance to target',(d>=0?'+':'−')+fmt$(Math.abs(d))+' ('+(d>=0?'above':'below')+')'],
+    ['Distance vs. typical 15-min move',(z>=0?'+':'')+z.toFixed(2)+' σ'],
+    ['Typical 15-min move (1σ)','±'+fmt$(m.sd15)],
+    ['Range to close (1σ)','±'+fmt$(m.sd)],
+    ['Change last 1 min',ch(60)==null?'—':(ch(60)>=0?'+':'−')+fmt$(Math.abs(ch(60)))],
+    ['Change last 5 min',ch(300)==null?'—':(ch(300)>=0?'+':'−')+fmt$(Math.abs(ch(300)))],
+    ['Annualized volatility',(sigma*Math.sqrt(31536000)*100).toFixed(0)+'%']];
+  $('readBody').innerHTML=read.map(r=>`<tr><td>${r[0]}</td><td class="num">${r[1]}</td></tr>`).join('');
+  drawChart(m);
+}
+
+const cv=$('cv');
+function drawChart(m){
+  const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1,Wd=r.width,H=r.height;if(!Wd)return;
+  cv.width=Wd*dpr;cv.height=H*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);g.clearRect(0,0,Wd,H);
+  const cs=getComputedStyle(document.body),ink=cs.color,mute=getComputedStyle($('vSub')).color;
+  const t=now(),ws=winStart(t),we=ws+W,t0=ws-300,t1=we;
+  let pts=candles.filter(c=>c.t>=t0-60&&c.t+60<(ticks[0]?.t??1e12)).map(c=>({t:c.t+60,p:c.c}));
+  pts=pts.concat(ticks.filter(k=>k.t>=t0));
+  if(!pts.length){g.fillStyle=mute;g.font='14px Archivo';g.fillText('Waiting for prices…',12,24);return}
+  const K=m?m.K:null;let lo=Math.min(...pts.map(p=>p.p)),hi=Math.max(...pts.map(p=>p.p));
+  if(K){lo=Math.min(lo,K);hi=Math.max(hi,K)}
+  if(m){lo=Math.min(lo,m.mean-2*m.sd);hi=Math.max(hi,m.mean+2*m.sd)}
+  const pad=(hi-lo)*0.08||10;lo-=pad;hi+=pad;
+  const L=Wd<520?8:70,R=Wd<520?8:12,T=10,B=24;
+  const X=s=>L+(s-t0)/(t1-t0)*(Wd-L-R),Yp=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  g.font='12px Archivo';g.fillStyle=mute;g.strokeStyle='rgba(128,128,128,.25)';g.lineWidth=1;
+  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,y=Yp(v);g.beginPath();g.moveTo(L,y);g.lineTo(Wd-R,y);g.stroke();if(Wd>=520)g.fillText(Math.round(v).toLocaleString(),4,y+4)}
+  for(let s=Math.ceil(t0/300)*300;s<=t1;s+=300){const lb=tStr(s),w=g.measureText(lb).width,x=X(s)-w/2;if(x>=0&&x+w<=Wd)g.fillText(lb,x,H-6)}
+  g.strokeStyle=mute;g.setLineDash([2,3]);g.beginPath();g.moveTo(X(ws),T);g.lineTo(X(ws),H-B);g.stroke();g.setLineDash([]);
+  if(m&&m.tau>0){const tx=X(t),ex=X(we);
+    for(const [k,a] of [[2,.08],[1,.16]]){g.fillStyle=`rgba(90,140,255,${a})`;g.beginPath();g.moveTo(tx,Yp(last));g.lineTo(ex,Yp(m.mean+k*m.sd));g.lineTo(ex,Yp(m.mean-k*m.sd));g.closePath();g.fill()}}
+  if(K){g.strokeStyle='#e4002b';g.lineWidth=2;g.setLineDash([6,4]);g.beginPath();g.moveTo(L,Yp(K));g.lineTo(Wd-R,Yp(K));g.stroke();g.setLineDash([]);g.fillStyle='#e4002b';g.fillText('target',Wd-R-40,Yp(K)-6)}
+  g.strokeStyle=ink;g.lineWidth=2;g.beginPath();pts.forEach((p,i)=>{const x=X(p.t),y=Yp(p.p);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();
+  const lp=pts[pts.length-1];g.fillStyle=ink;g.beginPath();g.arc(X(lp.t),Yp(lp.p),4,0,7);g.fill();
+}
+const ro=new ResizeObserver(()=>render());ro.observe(cv);
+
+// ---- journal
+function logTrade(side){
+  const m=model(now());const ask=+$(side==='YES'?'yesAsk':'noAsk').value;const q=+$('qty').value;
+  if(!m||!ask||!q){$('msg').textContent='Need live data, an ask price and a contract count.';return}
+  const p=side==='YES'?m.p:1-m.p;const P=ask/100;
+  journal.unshift({id:Date.now(),ws:m.ws,side,price:ask,qty:q,p,K:m.K,fee:feeTotal(P,q),edge:(p-P-feePer(P))*100,res:null,auto:true});
+  store.set('btc15_journal',journal);$('msg').textContent='Logged '+side+' @ '+ask+'¢';renderJournal();
+}
+function settle(){
+  const t=now();let ch=false;
+  for(const j of journal){if(j.res!==null)continue;const we=j.ws+W;if(t<we+5)continue;
+    let a=avgRange(we-60,we);let v=a&&a.n>=30?a.avg:candleAvg(we-60);if(v==null){if(t>we+600){j.res='?';ch=true}continue}
+    const up=v>=j.K;j.res=(j.side==='YES')===up?'W':'L';j.final=v;ch=true}
+  if(ch){store.set('btc15_journal',journal);renderJournal()}
+}
+const pnl=j=>j.res==='W'?j.qty*(100-j.price)/100-j.fee:j.res==='L'?-j.qty*j.price/100-j.fee:0;
+function renderJournal(){
+  const done=journal.filter(j=>j.res==='W'||j.res==='L');const tot=done.reduce((a,j)=>a+pnl(j),0);const w=done.filter(j=>j.res==='W').length;
+  const fees=journal.reduce((a,j)=>a+j.fee,0);const avgE=done.length?done.reduce((a,j)=>a+j.edge,0)/done.length:0;
+  const st=[['Net P&L',(tot>=0?'+':'−')+fmt$(Math.abs(tot))],['Win rate',done.length?Math.round(w/done.length*100)+'% of '+done.length:'—'],['Fees paid',fmt$(fees)],['Avg edge at entry',done.length?fmtC(avgE):'—']];
+  $('jStats').innerHTML=st.map(s=>`<div class="stat"><div class="l">${s[0]}</div><div class="v num">${s[1]}</div></div>`).join('');
+  $('jBody').innerHTML=journal.length?journal.slice(0,100).map(j=>`<tr><td class="num">${tStr(j.ws)}</td><td class="${j.side==='YES'?'yes':'nocol'}">${j.side}</td><td class="num">${+j.price}¢</td><td class="num">${+j.qty}</td><td class="num">${Math.round(j.p*100)}%</td><td class="num">${fmtC(j.edge)}</td><td>${j.res==null?'open':j.res==='W'?'Won':j.res==='L'?'Lost':'Unknown'}</td><td class="num">${j.res==='W'||j.res==='L'?fmt$(pnl(j)):'—'}</td><td><button class="ghost" style="min-height:34px;padding:0 10px;font-size:13px" data-flip="${+j.id}">flip</button></td></tr>`).join(''):'<tr><td colspan="9" class="sub">No trades logged yet. Enter the Kalshi asks above and tap Log after you place a trade.</td></tr>';
+  const b=[[0,.4],[.4,.5],[.5,.6],[.6,.7],[.7,.8],[.8,1.01]];
+  $('calBody').innerHTML=b.map(([a,c])=>{const s=done.filter(j=>j.p>=a&&j.p<c);const ww=s.filter(j=>j.res==='W').length;return`<tr><td>${Math.round(a*100)}–${Math.min(100,Math.round(c*100))}%</td><td class="num">${s.length}</td><td class="num">${ww}</td><td class="num">${s.length?Math.round(ww/s.length*100)+'%':'—'}</td></tr>`}).join('');
+}
+$('jBody').addEventListener('click',e=>{const id=e.target.dataset.flip;if(!id)return;const j=journal.find(j=>j.id==id);if(!j)return;j.res=j.res==='W'?'L':'W';store.set('btc15_journal',journal);renderJournal()});
+$('logYes').addEventListener('click',()=>logTrade('YES'));$('logNo').addEventListener('click',()=>logTrade('NO'));
+$('clearBtn').addEventListener('click',()=>{if($('clearBtn').dataset.c){journal=[];store.set('btc15_journal',journal);renderJournal();$('clearBtn').textContent='Clear journal';delete $('clearBtn').dataset.c;$('msg').textContent='Journal cleared'}else{$('clearBtn').dataset.c=1;$('clearBtn').textContent='Tap again to confirm'}});
+$('exportBtn').addEventListener('click',async()=>{const csv='window_start,side,price_c,qty,model_p,edge_c,fee,result,pnl\n'+journal.map(j=>[new Date(j.ws*1000).toISOString(),j.side,j.price,j.qty,j.p.toFixed(3),j.edge.toFixed(2),j.fee,j.res??'open',pnl(j).toFixed(2)].join(',')).join('\n');try{await navigator.clipboard.writeText(csv);$('msg').textContent='CSV copied'}catch(e){$('msg').textContent='Copy blocked by browser'}});
+for(const id of ['yesAsk','noAsk']){$(id).addEventListener('input',render)}
+$('tgtIn').addEventListener('input',()=>{const ws=winStart(now());const v=parseFloat($('tgtIn').value);if(v>0)overrides[ws]=v;else delete overrides[ws];for(const k in overrides)if(+k<ws-86400)delete overrides[k];store.set('btc15_tgt',overrides);render()});
+let shownWin=winStart(now());
+
+// ---- data
+const API='https://api.exchange.coinbase.com/products/BTC-USD';
+async function loadCandles(){try{const r=await fetch(API+'/candles?granularity=60');const d=await r.json();if(!Array.isArray(d))return;
+  candles=d.map(a=>({t:a[0],l:a[1],h:a[2],o:a[3],c:a[4]})).sort((a,b)=>a.t-b.t);calcSigma();if(!last&&candles.length){last=candles[candles.length-1].c;lastAt=Date.now()}render()}catch(e){}}
+let ws=null;
+function connect(){try{ws=new WebSocket('wss://ws-feed.exchange.coinbase.com')}catch(e){return}
+  ws.onopen=()=>{wsOK=true;ws.send(JSON.stringify({type:'subscribe',product_ids:['BTC-USD'],channels:['ticker']}))};
+  ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.type==='ticker'&&d.price){addTick(+d.price,d.time?Date.parse(d.time)/1000:now())}};
+  ws.onclose=()=>{wsOK=false;setTimeout(connect,3000)};ws.onerror=()=>{try{ws.close()}catch(e){}}}
+async function poll(){if(wsOK&&Date.now()-lastAt<5000)return;try{const r=await fetch(API+'/ticker');const d=await r.json();if(d.price)addTick(+d.price,now())}catch(e){}}
+// keep a sample every second even when no trades print
+setInterval(()=>{if(last)addTick(last,now());const w=winStart(now());if(w!==shownWin){shownWin=w;$('tgtIn').value='';$('yesAsk').value='';$('noAsk').value=''}settle();render()},1000);
+setInterval(poll,2000);setInterval(loadCandles,60000);
+loadCandles();connect();renderJournal();render();
+}
+</script>
+</body>
+</html>
