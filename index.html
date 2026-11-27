@@ -101,6 +101,16 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:700}
   <p class="note">Results settle automatically from Coinbase prices, which is an approximation. If one disagrees with Kalshi, tap "flip". Nothing here is financial advice. These markets are close to coin flips, and fees take about 1.75¢ per contract at 50¢.</p>
 </div>
 
+<div class="band">
+  <h2>Window history: does price really return to the target?</h2>
+  <p class="sub">Every finished 15-minute window, measured as the final 60-second average minus the target. "σ" is the typical move for that window, based on volatility just before it opened. If price really were pulled back to the target, far more windows would land in the middle bars than the expected marks show.</p>
+  <div class="top" id="hStats"></div>
+  <div id="hHist" style="margin-top:16px"></div>
+  <div class="sub" style="margin-top:6px">Bar: actual share of windows · black tick: share expected from a pure random walk</div>
+  <div class="scroll" style="margin-top:14px"><table><thead><tr><th>Window</th><th>Target</th><th>Final avg</th><th>Distance</th><th>σ</th><th>Result</th></tr></thead><tbody id="hBody"></tbody></table></div>
+  <p class="note">Earlier windows come from Coinbase 1-minute candles (approximate). Windows recorded while this page was open use second-by-second prices and are marked "live". Kalshi's index may differ slightly.</p>
+</div>
+
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -111,6 +121,7 @@ let candles=[];      // {t,o,h,l,c} 1-min, ascending
 let last=null, lastAt=0, wsOK=false, sigma=null;
 let journal=store.get('btc15_journal',[]);
 let overrides=store.get('btc15_tgt',{});
+let hist=store.get('btc15_hist',{});
 for(const id of ['qty','bank','minEdge','feeMode','look']){const v=store.get('btc15_'+id,null);if(v!==null)$(id).value=v;$(id).addEventListener('change',()=>{store.set('btc15_'+id,$(id).value);if(id==='look')calcSigma();render()})}
 
 const now=()=>Date.now()/1000;
@@ -223,6 +234,34 @@ function drawChart(m){
 }
 const ro=new ResizeObserver(()=>render());ro.observe(cv);
 
+// ---- window history
+function sigmaBefore(ws){const cs=candles.filter(c=>c.t<ws).slice(-61);if(cs.length<20)return null;const r=[];for(let i=1;i<cs.length;i++)r.push(Math.log(cs[i].c/cs[i-1].c));const m=r.reduce((a,b)=>a+b,0)/r.length;return Math.sqrt(r.reduce((a,b)=>a+(b-m)**2,0)/(r.length-1)/60)}
+function buildHist(){
+  const t=now();if(!candles.length)return;const first=winStart(candles[0].t)+W;
+  for(let ws=first;ws+W<=t-5;ws+=W){
+    const we=ws+W,a=avgRange(ws-60,ws),b=avgRange(we-60,we);const live=a&&a.n>=45&&b&&b.n>=45;
+    if(hist[ws]&&(hist[ws].live||!live))continue;
+    const K=live?a.avg:candleAvg(ws-60),F=live?b.avg:candleAvg(we-60),sg=sigmaBefore(ws);
+    if(K==null||F==null||!sg)continue;
+    hist[ws]={K,F,sd:K*sg*Math.sqrt(880),live}}
+  const keys=Object.keys(hist).map(Number).sort((a,b)=>a-b);for(const k of keys.slice(0,Math.max(0,keys.length-600)))delete hist[k];
+  store.set('btc15_hist',hist)}
+const BK=[[-1e9,-2,'below −2σ'],[-2,-1,'−2 to −1σ'],[-1,-0.5,'−1 to −½σ'],[-0.5,-0.25,'−½ to −¼σ'],[-0.25,0,'−¼σ to target'],[0,0.25,'target to +¼σ'],[0.25,0.5,'+¼ to +½σ'],[0.5,1,'+½ to +1σ'],[1,2,'+1 to +2σ'],[2,1e9,'above +2σ']];
+function renderHist(){
+  const rows=Object.entries(hist).map(([k,v])=>({ws:+k,...v,d:v.F-v.K,z:(v.F-v.K)/v.sd})).sort((a,b)=>b.ws-a.ws);
+  const n=rows.length;
+  if(!n){$('hStats').innerHTML='';$('hHist').innerHTML='<p class="sub">Loading past windows…</p>';$('hBody').innerHTML='';return}
+  const up=rows.filter(r=>r.d>=0).length;const ad=rows.map(r=>Math.abs(r.d)).sort((a,b)=>a-b);const med=ad[Math.floor(n/2)];
+  const near=rows.filter(r=>Math.abs(r.z)<0.5).length;
+  const st=[['Windows measured',n],['Finished Up',Math.round(up/n*100)+'%'],['Median distance',fmt$(med)],['Within ½σ (expect 38%)',Math.round(near/n*100)+'%']];
+  $('hStats').innerHTML=st.map(s=>`<div class="stat"><div class="l">${s[0]}</div><div class="v num">${s[1]}</div></div>`).join('');
+  const exp=([a,b])=>Phi(b)-Phi(a);
+  const sh=BK.map(bk=>({lb:bk[2],act:rows.filter(r=>r.z>=bk[0]&&r.z<bk[1]).length/n,exp:exp(bk)}));
+  const mx=Math.max(...sh.map(s=>Math.max(s.act,s.exp)))||1;
+  $('hHist').innerHTML=sh.map(s=>`<div style="display:grid;grid-template-columns:8.5em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:13px;margin:3px 0"><span class="sub">${s.lb}</span><div style="position:relative;height:18px;background:var(--panel);border-radius:3px"><div style="height:100%;width:${(s.act/mx*100).toFixed(1)}%;background:var(--yes);border-radius:3px"></div><div style="position:absolute;top:-3px;bottom:-3px;left:${(s.exp/mx*100).toFixed(1)}%;width:2px;background:var(--ink)"></div></div><span class="num" style="text-align:right">${Math.round(s.act*100)}%</span></div>`).join('');
+  $('hBody').innerHTML=rows.slice(0,24).map(r=>`<tr><td class="num">${tStr(r.ws)}${r.live?' <span class="sub">live</span>':''}</td><td class="num">${fmt$(r.K)}</td><td class="num">${fmt$(r.F)}</td><td class="num">${(r.d>=0?'+':'−')+fmt$(Math.abs(r.d))}</td><td class="num">${(r.z>=0?'+':'−')+Math.abs(r.z).toFixed(2)}</td><td class="${r.d>=0?'yes':'nocol'}">${r.d>=0?'Up':'Down'}</td></tr>`).join('');
+}
+
 // ---- journal
 function logTrade(side){
   const m=model(now());const ask=+$(side==='YES'?'yesAsk':'noAsk').value;const q=+$('qty').value;
@@ -258,8 +297,10 @@ let shownWin=winStart(now());
 
 // ---- data
 const API='https://api.exchange.coinbase.com/products/BTC-USD';
+function mergeCandles(d){const m=new Map(candles.map(c=>[c.t,c]));for(const a of d)m.set(a[0],{t:a[0],l:a[1],h:a[2],o:a[3],c:a[4]});candles=[...m.values()].sort((a,b)=>a.t-b.t);if(candles.length>1500)candles=candles.slice(-1500)}
+async function loadHistory(){const end=Math.floor(now()/60)*60;for(let i=1;i<=3;i++){const e=end-i*18000,st=e-18000;try{const r=await fetch(API+'/candles?granularity=60&start='+new Date(st*1000).toISOString()+'&end='+new Date(e*1000).toISOString());const d=await r.json();if(Array.isArray(d))mergeCandles(d)}catch(e){}}buildHist();renderHist()}
 async function loadCandles(){try{const r=await fetch(API+'/candles?granularity=60');const d=await r.json();if(!Array.isArray(d))return;
-  candles=d.map(a=>({t:a[0],l:a[1],h:a[2],o:a[3],c:a[4]})).sort((a,b)=>a.t-b.t);calcSigma();if(!last&&candles.length){last=candles[candles.length-1].c;lastAt=Date.now()}render()}catch(e){}}
+  mergeCandles(d);calcSigma();buildHist();renderHist();if(!last&&candles.length){last=candles[candles.length-1].c;lastAt=Date.now()}render()}catch(e){}}
 let ws=null;
 function connect(){try{ws=new WebSocket('wss://ws-feed.exchange.coinbase.com')}catch(e){return}
   ws.onopen=()=>{wsOK=true;ws.send(JSON.stringify({type:'subscribe',product_ids:['BTC-USD'],channels:['ticker']}))};
@@ -267,9 +308,9 @@ function connect(){try{ws=new WebSocket('wss://ws-feed.exchange.coinbase.com')}c
   ws.onclose=()=>{wsOK=false;setTimeout(connect,3000)};ws.onerror=()=>{try{ws.close()}catch(e){}}}
 async function poll(){if(wsOK&&Date.now()-lastAt<5000)return;try{const r=await fetch(API+'/ticker');const d=await r.json();if(d.price)addTick(+d.price,now())}catch(e){}}
 // keep a sample every second even when no trades print
-setInterval(()=>{if(last)addTick(last,now());const w=winStart(now());if(w!==shownWin){shownWin=w;$('tgtIn').value='';$('yesAsk').value='';$('noAsk').value=''}settle();render()},1000);
+setInterval(()=>{if(last)addTick(last,now());const w=winStart(now());if(w!==shownWin){shownWin=w;setTimeout(()=>{buildHist();renderHist()},8000);$('tgtIn').value='';$('yesAsk').value='';$('noAsk').value=''}settle();render()},1000);
 setInterval(poll,2000);setInterval(loadCandles,60000);
-loadCandles();connect();renderJournal();render();
+loadCandles().then(loadHistory);connect();renderJournal();renderHist();render();
 }
 </script>
 </body>
